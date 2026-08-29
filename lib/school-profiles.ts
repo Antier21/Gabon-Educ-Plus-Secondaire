@@ -24,7 +24,7 @@ export type SchoolProfileOption = {
 
 const ALL_SCHOOL_PROFILE_OPTIONS: SchoolProfileOption[] = [
   { key: "primary-school", group: "primary", label: "Maternelle et primaire", shortLabel: "Primaire", schoolType: "primary", schoolSector: "private", description: "Établissement maternel et primaire : Petite Section à 5e Année." },
-  { key: "secondary-school", group: "secondary", label: "Secondaire", shortLabel: "Secondaire", schoolType: "complex_school", schoolSector: "private", description: "Établissement secondaire : 6e à Terminale." },
+  { key: "secondary-school", group: "secondary", label: "Établissement secondaire", shortLabel: "Secondaire", schoolType: "complex_school", schoolSector: "private", description: "Profil unique du secondaire général : 6e à Terminale." },
 ];
 
 export const SCHOOL_PROFILE_OPTIONS: SchoolProfileOption[] = ALL_SCHOOL_PROFILE_OPTIONS
@@ -174,7 +174,14 @@ export function getDefaultSubjectsForSchoolType(type?: string | null) {
   return DEFAULT_SUBJECTS_BY_SCHOOL_TYPE[normalized];
 }
 export function getDefaultSubjectsForLevel(level?: string | null) {
-  return isPreschoolLevel(level)
+  const normalized = normalizeSchoolLevel(level);
+  if (DEFAULT_LEVELS_BY_SCHOOL_TYPE.middle_school.includes(normalized)) {
+    return [...DEFAULT_SUBJECTS_BY_SCHOOL_TYPE.middle_school];
+  }
+  if (DEFAULT_LEVELS_BY_SCHOOL_TYPE.high_school.includes(normalized)) {
+    return [...DEFAULT_SUBJECTS_BY_SCHOOL_TYPE.high_school];
+  }
+  return isPreschoolLevel(normalized)
     ? [...PRESCHOOL_LEARNING_DOMAINS]
     : DEFAULT_SUBJECTS_BY_SCHOOL_TYPE.primary.filter((subject) => !PRESCHOOL_LEARNING_DOMAINS.includes(subject as (typeof PRESCHOOL_LEARNING_DOMAINS)[number]));
 }
@@ -186,5 +193,7 @@ export function levelCycleForCode(code: string) {
   const normalized = normalizeSchoolLevel(code);
   if (isPreschoolLevel(normalized)) return "Maternelle";
   if (DEFAULT_LEVELS_BY_SCHOOL_TYPE.primary.includes(normalized)) return "Primaire";
+  if (DEFAULT_LEVELS_BY_SCHOOL_TYPE.middle_school.includes(normalized)) return "Collège";
+  if (DEFAULT_LEVELS_BY_SCHOOL_TYPE.high_school.includes(normalized)) return "Lycée";
   return "Secondaire";
 }

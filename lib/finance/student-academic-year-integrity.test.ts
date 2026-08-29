@@ -3,10 +3,10 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
-const read=(file:string)=>readFileSync(resolve(process.cwd(),file));
-const sql=read("supabase/migrations/102_student_records_academic_year_integrity.sql").toString("utf8").toLowerCase();
-const mapping=read("lib/sync/supabase-mapping.ts").toString("utf8");
-const financeSql=read("supabase/migrations/100_finance_scolarite.sql").toString("utf8").toLowerCase();
+const read=(file:string)=>readFileSync(resolve(process.cwd(),file),"utf8").replace(/\r\n/g,"\n");
+const sql=read("supabase/migrations/102_student_records_academic_year_integrity.sql").toLowerCase();
+const mapping=read("lib/sync/supabase-mapping.ts");
+const financeSql=read("supabase/migrations/100_finance_scolarite.sql").toLowerCase();
 const hash=(file:string)=>createHash("sha256").update(read(file)).digest("hex");
 
 describe("intégrité de l’année scolaire des dossiers élèves",()=>{

@@ -2,7 +2,7 @@ export type ProductEdition = "primary" | "secondary";
 
 // Cette constante est volontairement figée dans chaque livrable. Elle évite
 // qu'un simple choix d'interface transforme une édition en l'autre.
-export const PRODUCT_EDITION = "primary" as ProductEdition;
+export const PRODUCT_EDITION = "secondary" as ProductEdition;
 
 export const PRODUCT = PRODUCT_EDITION === "primary"
   ? {

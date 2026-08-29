@@ -1,6 +1,7 @@
 {
-  "name": "gabon-educ-plus-primaire",
-  "version": "0.12.0-primary.16",
+  "name": "gabon-educ-plus-secondaire",
+  "version": "0.1.0-secondary.1",
+  "description": "Gabon Éduc+ pour l'enseignement secondaire général, de la 6e à la Terminale.",
   "private": true,
   "scripts": {
     "dev": "next dev",

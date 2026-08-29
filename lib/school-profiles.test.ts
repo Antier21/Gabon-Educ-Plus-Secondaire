@@ -1,19 +1,23 @@
 import { describe, expect, it } from "vitest";
-import { filterLevelsForSchoolType, getDefaultLevelsForSchoolType, getDefaultSubjectsForLevel, isLevelAllowedForSchoolType, isPreschoolLevel, normalizeSchoolLevel, PRESCHOOL_LEARNING_DOMAINS, SCHOOL_PROFILE_OPTIONS } from "./school-profiles";
-import { PRODUCT_EDITION, productAllowsSchoolType } from "./product-edition";
+import { DEFAULT_SUBJECTS_BY_SCHOOL_TYPE, filterLevelsForSchoolType, getDefaultLevelsForSchoolType, getDefaultSubjectsForLevel, isLevelAllowedForSchoolType, isPreschoolLevel, levelCycleForCode, normalizeSchoolLevel, PRESCHOOL_LEARNING_DOMAINS, SCHOOL_PROFILE_OPTIONS } from "./school-profiles";
+import { PRODUCT, PRODUCT_EDITION, productAllowsSchoolType } from "./product-edition";
 
 describe("school profile integrity", () => {
+  it("active l’édition secondaire et ses paramètres pédagogiques", () => {
+    expect(PRODUCT_EDITION).toBe("secondary");
+    expect(PRODUCT).toMatchObject({
+      name: "Gabon Éduc+ Secondaire",
+      defaultProfileKey: "secondary-school",
+      maxScore: 20,
+      passThreshold: 10,
+      bulletinTemplate: "secondary_term_report",
+    });
+  });
   it("keeps the primary list separate and unifies all secondary levels", () => {
     expect(getDefaultLevelsForSchoolType("primary")).toEqual(["Petite Section","Moyenne Section","Grande Section","1ère Année","2e Année","3e Année","4e Année","5e Année"]);
-    if (PRODUCT_EDITION === "secondary") {
-      expect(getDefaultLevelsForSchoolType("middle_school")).toEqual(["6e","5e","4e","3e","2nde","1re","Terminale"]);
-      expect(getDefaultLevelsForSchoolType("high_school")).toEqual(["6e","5e","4e","3e","2nde","1re","Terminale"]);
-      expect(isLevelAllowedForSchoolType("3e","high_school")).toBe(true);
-    } else {
-      expect(getDefaultLevelsForSchoolType("middle_school")).toEqual(["6e","5e","4e","3e"]);
-      expect(getDefaultLevelsForSchoolType("high_school")).toEqual(["2nde","1re","Terminale"]);
-      expect(isLevelAllowedForSchoolType("3e","high_school")).toBe(false);
-    }
+    expect(getDefaultLevelsForSchoolType("middle_school")).toEqual(["6e","5e","4e","3e","2nde","1re","Terminale"]);
+    expect(getDefaultLevelsForSchoolType("high_school")).toEqual(["6e","5e","4e","3e","2nde","1re","Terminale"]);
+    expect(isLevelAllowedForSchoolType("3e","high_school")).toBe(true);
     expect(isLevelAllowedForSchoolType("6e Année","high_school")).toBe(false);
     expect(isLevelAllowedForSchoolType("CM2","primary")).toBe(true);
     expect(isLevelAllowedForSchoolType("2nde","high_school")).toBe(true);
@@ -32,6 +36,21 @@ describe("school profile integrity", () => {
     expect(getDefaultSubjectsForLevel("Moyenne Section")).toEqual([...PRESCHOOL_LEARNING_DOMAINS]);
     expect(getDefaultSubjectsForLevel("2e Année")).not.toContain("Langage et communication");
   });
+  it("distingue les cycles pédagogiques sans créer de profils séparés", () => {
+    for (const level of ["6e", "5e", "4e", "3e"]) expect(levelCycleForCode(level)).toBe("Collège");
+    for (const level of ["2nde", "1re", "Terminale"]) expect(levelCycleForCode(level)).toBe("Lycée");
+  });
+  it("associe les catalogues de matières au cycle du niveau", () => {
+    expect(getDefaultSubjectsForLevel("6e")).toEqual(DEFAULT_SUBJECTS_BY_SCHOOL_TYPE.middle_school);
+    expect(getDefaultSubjectsForLevel("3e")).toEqual(DEFAULT_SUBJECTS_BY_SCHOOL_TYPE.middle_school);
+    expect(getDefaultSubjectsForLevel("2nde")).toEqual(DEFAULT_SUBJECTS_BY_SCHOOL_TYPE.high_school);
+    expect(getDefaultSubjectsForLevel("Terminale")).toEqual(DEFAULT_SUBJECTS_BY_SCHOOL_TYPE.high_school);
+    for (const level of ["6e", "5e", "4e", "3e", "2nde", "1re", "Terminale"]) {
+      const subjects = getDefaultSubjectsForLevel(level);
+      expect(subjects).not.toContain("EDM / EAS");
+      expect(subjects.some((subject) => PRESCHOOL_LEARNING_DOMAINS.includes(subject as (typeof PRESCHOOL_LEARNING_DOMAINS)[number]))).toBe(false);
+    }
+  });
   it("deduplicates configured levels", () => {
     const levels=[{code:"6e"},{code:"6ème"},{code:"CM2"},{code:"5e"}];
     expect(filterLevelsForSchoolType(levels,"middle_school").map(x=>normalizeSchoolLevel(x.code))).toEqual(["6e","5e"]);
@@ -39,14 +58,9 @@ describe("school profile integrity", () => {
   it("exposes only profiles compatible with the product edition", () => {
     expect(SCHOOL_PROFILE_OPTIONS).toHaveLength(1);
     expect(SCHOOL_PROFILE_OPTIONS.every((profile) => productAllowsSchoolType(profile.schoolType))).toBe(true);
-    if (PRODUCT_EDITION === "primary") {
-      expect(SCHOOL_PROFILE_OPTIONS[0].label).toBe("Maternelle et primaire");
-      expect(SCHOOL_PROFILE_OPTIONS.some((profile) => profile.schoolType === "primary")).toBe(true);
-      expect(SCHOOL_PROFILE_OPTIONS.some((profile) => profile.schoolType === "middle_school")).toBe(false);
-    } else {
-      expect(SCHOOL_PROFILE_OPTIONS[0].label).toBe("Secondaire");
-      expect(SCHOOL_PROFILE_OPTIONS.some((profile) => profile.schoolType === "primary")).toBe(false);
-      expect(getDefaultLevelsForSchoolType("complex_school")).toEqual(["6e","5e","4e","3e","2nde","1re","Terminale"]);
-    }
+    expect(SCHOOL_PROFILE_OPTIONS[0]).toMatchObject({ key: "secondary-school", label: "Établissement secondaire", schoolType: "complex_school" });
+    expect(SCHOOL_PROFILE_OPTIONS.some((profile) => profile.schoolType === "primary")).toBe(false);
+    expect(SCHOOL_PROFILE_OPTIONS.some((profile) => profile.schoolType === "middle_school" || profile.schoolType === "high_school")).toBe(false);
+    expect(getDefaultLevelsForSchoolType("complex_school")).toEqual(["6e","5e","4e","3e","2nde","1re","Terminale"]);
   });
 });

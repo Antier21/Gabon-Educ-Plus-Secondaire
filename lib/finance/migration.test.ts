@@ -3,10 +3,12 @@ import { resolve } from "node:path";
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 
-const sql=readFileSync(resolve(process.cwd(),"supabase/migrations/100_finance_scolarite.sql"),"utf8").toLowerCase();
 const migration100Path=resolve(process.cwd(),"supabase/migrations/100_finance_scolarite.sql");
 const migration101Path=resolve(process.cwd(),"supabase/migrations/101_finance_internal_function_privileges.sql");
-const privileges=readFileSync(migration101Path,"utf8").toLowerCase();
+const normalizeLineEndings=(source:string)=>source.replace(/\r\n/g,"\n");
+const readNormalized=(file:string)=>normalizeLineEndings(readFileSync(file,"utf8"));
+const sql=readNormalized(migration100Path).toLowerCase();
+const privileges=readNormalized(migration101Path).toLowerCase();
 const parentPanel=readFileSync(resolve(process.cwd(),"components/finance/ParentFinancePanel.tsx"),"utf8");
 const store=readFileSync(resolve(process.cwd(),"lib/finance/store.ts"),"utf8");
 const tables=["finance_settings","finance_fee_types","finance_fee_scales","finance_schedules","finance_schedule_installments","finance_student_charges","finance_charge_installments","finance_receipt_sequences","finance_payments","finance_payment_allocations","finance_cash_closures"];
@@ -16,7 +18,7 @@ const internalFunctions=["finance_audit_change()","finance_validate_charge_insta
 const clientRpcs=["apply_finance_scale_collectively(uuid)","assign_finance_charge(uuid, uuid)","cancel_finance_payment(uuid, text)","close_finance_cash(uuid, date, uuid, text)","configure_finance_scale(jsonb)","finance_is_linked_guardian(uuid, uuid)","finance_is_manager(uuid)","finance_is_staff(uuid)","get_my_parent_finance_summary(uuid)","record_finance_payment(jsonb)"];
 
 describe("migration financière durcie",()=>{
- it("conserve strictement la migration 100 déjà appliquée",()=>expect(createHash("sha256").update(readFileSync(migration100Path)).digest("hex")).toBe("53d263abb73aa8a20e41197cb4e36c46679830221f490c4f1331a02711cf0c80"));
+ it("conserve strictement la migration 100 déjà appliquée",()=>expect(createHash("sha256").update(readNormalized(migration100Path)).digest("hex")).toBe("53d263abb73aa8a20e41197cb4e36c46679830221f490c4f1331a02711cf0c80"));
  it("possède la migration 101 idempotente de privilèges",()=>{expect(privileges).toContain("correctif idempotent");expect(privileges.trimEnd().endsWith("notify pgrst, 'reload schema';")).toBe(true);});
  it("retire public, anon et authenticated des quatre fonctions internes",()=>{for(const fn of internalFunctions){expect(privileges).toContain(`revoke all on function public.${fn} from public, anon, authenticated;`);expect(privileges).not.toContain(`grant execute on function public.${fn}`);}});
  it("retire public et anon des dix RPC applicatives",()=>{for(const fn of clientRpcs)expect(privileges).toContain(`revoke all on function public.${fn} from public, anon;`);expect(privileges).not.toMatch(/grant execute on function[^;]+to (public|anon)/);});

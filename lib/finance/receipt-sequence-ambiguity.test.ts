@@ -3,8 +3,8 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe,expect,it } from "vitest";
 
-const read=(file:string)=>readFileSync(resolve(process.cwd(),file));
-const sql=read("supabase/migrations/103_finance_receipt_sequence_ambiguity.sql").toString("utf8").toLowerCase();
+const read=(file:string)=>readFileSync(resolve(process.cwd(),file),"utf8").replace(/\r\n/g,"\n");
+const sql=read("supabase/migrations/103_finance_receipt_sequence_ambiguity.sql").toLowerCase();
 const hash=(file:string)=>createHash("sha256").update(read(file)).digest("hex");
 const declaration=sql.slice(sql.indexOf("declare"),sql.indexOf("begin"));
 
