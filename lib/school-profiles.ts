@@ -191,7 +191,9 @@ export function getDefaultSubjectsForSchoolType(type?: string | null) {
 export function getDefaultSubjectsForLevel(level?: string | null) {
   const normalized = normalizeSchoolLevel(level);
   if (DEFAULT_LEVELS_BY_SCHOOL_TYPE.middle_school.includes(normalized)) {
-    return [...DEFAULT_SUBJECTS_BY_SCHOOL_TYPE.middle_school];
+    return ["6e", "5e"].includes(normalized)
+      ? DEFAULT_SUBJECTS_BY_SCHOOL_TYPE.middle_school.filter((subject) => subject !== "Espagnol")
+      : [...DEFAULT_SUBJECTS_BY_SCHOOL_TYPE.middle_school];
   }
   if (DEFAULT_LEVELS_BY_SCHOOL_TYPE.high_school.includes(normalized)) {
     return [...DEFAULT_SUBJECTS_BY_SCHOOL_TYPE.high_school];
@@ -199,6 +201,11 @@ export function getDefaultSubjectsForLevel(level?: string | null) {
   return isPreschoolLevel(normalized)
     ? [...PRESCHOOL_LEARNING_DOMAINS]
     : DEFAULT_SUBJECTS_BY_SCHOOL_TYPE.primary.filter((subject) => !PRESCHOOL_LEARNING_DOMAINS.includes(subject as (typeof PRESCHOOL_LEARNING_DOMAINS)[number]));
+}
+export function isSubjectAllowedForLevel(subject: string, level?: string | null) {
+  const normalizedSubject = subject.trim().toLocaleLowerCase("fr");
+  if (normalizedSubject !== "espagnol") return true;
+  return ["4e", "3e", "2nde", "1re", "Terminale"].includes(normalizeSchoolLevel(level));
 }
 export function formatSchoolProfile(type?: string | null, sector?: string | null) {
   void sector;

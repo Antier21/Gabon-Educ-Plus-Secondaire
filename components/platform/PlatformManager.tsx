@@ -55,7 +55,7 @@ import type {
 } from "@/lib/platform/types";
 import { LEGACY_KEYS, STORAGE_KEYS, type StorageMode } from "@/lib/storage-mode";
 import type { SyncOperationMetadata } from "@/lib/sync/types";
-import { getDefaultLevelsForSchoolType, getDefaultSubjectsForSchoolType, levelCycleForCode, formatSchoolProfile } from "@/lib/school-profiles";
+import { getDefaultLevelsForSchoolType, getDefaultSubjectsForSchoolType, isSubjectAllowedForLevel, levelCycleForCode, formatSchoolProfile } from "@/lib/school-profiles";
 import { buildAccessEmail, normalizeAccessIdentifier, suggestAccessIdentifier } from "@/lib/access-identifiers";
 import { generateMissingTimetable, inspectTimetableGeneration } from "@/lib/platform/timetable-generator";
 import {
@@ -2119,6 +2119,7 @@ function GuardiansView({ workspace, persist }: ViewProps) {
 
 function SubjectsView({ workspace, classes, persist }: ViewProps) {
   const [section, setSection] = useState<"assignments" | "subjects">("assignments");
+  const [assignmentClassId, setAssignmentClassId] = useState("");
   /**
    * Correction d'une matière. Le libellé apparaît sur les bulletins et le
    * coefficient pèse dans les moyennes : une faute de frappe ou un coefficient
@@ -2406,6 +2407,12 @@ function SubjectsView({ workspace, classes, persist }: ViewProps) {
     const form = event.currentTarget;
     const data = new FormData(form),
       created = now();
+    const selectedClass = classes.find((item) => item.id === field(data, "classId"));
+    const selectedSubject = workspace.subjects.find((item) => item.id === field(data, "subjectId"));
+    if (selectedClass && selectedSubject && !isSubjectAllowedForLevel(selectedSubject.label, selectedClass.level)) {
+      alert(`La matière « ${selectedSubject.label} » n’est pas proposée en ${selectedClass.level}.`);
+      return;
+    }
     const assignment: TeachingAssignment = {
       id: id(),
       schoolId: workspace.school?.id || "local",
@@ -2437,6 +2444,7 @@ function SubjectsView({ workspace, classes, persist }: ViewProps) {
       },
     );
     form.reset();
+    setAssignmentClassId("");
   }
 
   /**
@@ -2475,6 +2483,10 @@ function SubjectsView({ workspace, classes, persist }: ViewProps) {
 
   const activeAssignments = workspace.assignments.filter((item) => item.active);
   const activeSubjects = workspace.subjects.filter((item) => item.active);
+  const assignmentClassLevel = classes.find((item) => item.id === assignmentClassId)?.level;
+  const eligibleAssignmentSubjects = assignmentClassLevel
+    ? activeSubjects.filter((subject) => isSubjectAllowedForLevel(subject.label, assignmentClassLevel))
+    : [];
   const eligibleTeachers = workspace.users.filter(
     (item) =>
       ["teacher", "head_teacher"].includes(item.role) &&
@@ -2573,8 +2585,8 @@ function SubjectsView({ workspace, classes, persist }: ViewProps) {
             </div>
           ) : (
             <form className={styles.assignmentSingleForm} onSubmit={assign}>
-              <label>Classe<select name="classId" required><option value="">Sélectionner une classe</option>{classes.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
-              <label>Matière<select name="subjectId" required><option value="">Sélectionner une matière</option>{activeSubjects.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}</select></label>
+              <label>Classe<select name="classId" required value={assignmentClassId} onChange={(event) => setAssignmentClassId(event.target.value)}><option value="">Sélectionner une classe</option>{classes.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+              <label>Matière<select name="subjectId" required disabled={!assignmentClassLevel}><option value="">Sélectionner une matière</option>{eligibleAssignmentSubjects.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}</select></label>
               <label>Enseignant<select name="teacherId" required><option value="">Sélectionner un enseignant</option>{eligibleTeachers.map((item) => <option key={item.id} value={item.id}>{item.firstName} {item.lastName}</option>)}</select></label>
               <label className={styles.assignmentCheck}><input type="checkbox" name="headTeacher" /> Enseignant principal</label>
               <button className={styles.assignmentPrimaryButton}>Enregistrer l’affectation</button>

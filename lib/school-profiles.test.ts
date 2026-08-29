@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_SUBJECTS_BY_SCHOOL_TYPE, filterLevelsForSchoolType, getDefaultLevelsForSchoolType, getDefaultSchoolProfile, getDefaultSubjectsForLevel, getSchoolProfileByKey, groupLevelsByCycle, isLevelAllowedForSchoolType, isPreschoolLevel, levelCycleForCode, normalizeSchoolLevel, PRESCHOOL_LEARNING_DOMAINS, SCHOOL_PROFILE_OPTIONS, SECONDARY_LEVELS, selectSchoolLevels } from "./school-profiles";
+import { DEFAULT_SUBJECTS_BY_SCHOOL_TYPE, filterLevelsForSchoolType, getDefaultLevelsForSchoolType, getDefaultSchoolProfile, getDefaultSubjectsForLevel, getSchoolProfileByKey, groupLevelsByCycle, isLevelAllowedForSchoolType, isPreschoolLevel, isSubjectAllowedForLevel, levelCycleForCode, normalizeSchoolLevel, PRESCHOOL_LEARNING_DOMAINS, SCHOOL_PROFILE_OPTIONS, SECONDARY_LEVELS, selectSchoolLevels } from "./school-profiles";
 import { PRODUCT, PRODUCT_EDITION, productAllowsSchoolType } from "./product-edition";
 
 describe("school profile integrity", () => {
@@ -41,7 +41,7 @@ describe("school profile integrity", () => {
     for (const level of ["2nde", "1re", "Terminale"]) expect(levelCycleForCode(level)).toBe("Lycée");
   });
   it("associe les catalogues de matières au cycle du niveau", () => {
-    expect(getDefaultSubjectsForLevel("6e")).toEqual(DEFAULT_SUBJECTS_BY_SCHOOL_TYPE.middle_school);
+    expect(getDefaultSubjectsForLevel("6e")).toEqual(DEFAULT_SUBJECTS_BY_SCHOOL_TYPE.middle_school.filter((subject) => subject !== "Espagnol"));
     expect(getDefaultSubjectsForLevel("3e")).toEqual(DEFAULT_SUBJECTS_BY_SCHOOL_TYPE.middle_school);
     expect(getDefaultSubjectsForLevel("2nde")).toEqual(DEFAULT_SUBJECTS_BY_SCHOOL_TYPE.high_school);
     expect(getDefaultSubjectsForLevel("Terminale")).toEqual(DEFAULT_SUBJECTS_BY_SCHOOL_TYPE.high_school);
@@ -50,6 +50,21 @@ describe("school profile integrity", () => {
       expect(subjects).not.toContain("EDM / EAS");
       expect(subjects.some((subject) => PRESCHOOL_LEARNING_DOMAINS.includes(subject as (typeof PRESCHOOL_LEARNING_DOMAINS)[number]))).toBe(false);
     }
+  });
+  it("propose l’Espagnol à partir de la 4e", () => {
+    expect(getDefaultSubjectsForLevel("6e")).not.toContain("Espagnol");
+    expect(getDefaultSubjectsForLevel("5e")).not.toContain("Espagnol");
+    expect(getDefaultSubjectsForLevel("4e")).toContain("Espagnol");
+    expect(getDefaultSubjectsForLevel("3e")).toContain("Espagnol");
+    for (const level of ["2nde", "1re", "Terminale"]) expect(getDefaultSubjectsForLevel(level)).toContain("Espagnol");
+  });
+  it("valide les affectations d’Espagnol selon le niveau exact", () => {
+    expect(isSubjectAllowedForLevel("Espagnol", "6e")).toBe(false);
+    expect(isSubjectAllowedForLevel("Espagnol", "5e")).toBe(false);
+    expect(isSubjectAllowedForLevel("Espagnol", "4e")).toBe(true);
+    expect(isSubjectAllowedForLevel("Espagnol", "3e")).toBe(true);
+    expect(isSubjectAllowedForLevel("Espagnol", "2nde")).toBe(true);
+    expect(isSubjectAllowedForLevel("Atelier de lecture", "6e")).toBe(true);
   });
   it("deduplicates configured levels", () => {
     const levels=[{code:"6e"},{code:"6ème"},{code:"CM2"},{code:"5e"}];
