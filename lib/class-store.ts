@@ -12,7 +12,7 @@ import {
   type StorageMode,
 } from "@/lib/storage-mode";
 import type { SyncState } from "@/lib/lesson-store";
-import { getDefaultLevelsForSchoolType, getDefaultSubjectsForSchoolType, isLevelAllowedForSchoolType, normalizeSchoolLevel } from "@/lib/school-profiles";
+import { getDefaultLevelsForSchoolType, getDefaultSubjectsForSchoolType, isLevelAllowedForSchoolType, normalizeSchoolLevel, selectSchoolLevels } from "@/lib/school-profiles";
 import { PRODUCT } from "@/lib/product-edition";
 import { enqueueBusinessOperation } from "@/lib/sync/business-operation";
 import { updateOperationStatus } from "@/lib/sync/sync-manager";
@@ -83,6 +83,64 @@ function normalizeLegacy(input: unknown): ClassRecord[] {
 }
 
 export type ClassSchoolContext = { schoolId?: string; schoolType?: string };
+
+type ConfiguredSchoolLevel = {
+  schoolId?: string;
+  code: string;
+  active?: boolean;
+};
+
+/** Filtre et remet dans l'ordre canonique les niveaux ouverts d'un établissement. */
+export function resolveConfiguredClassLevels(
+  levels: readonly ConfiguredSchoolLevel[],
+  context: Required<ClassSchoolContext>,
+) {
+  return selectSchoolLevels(
+    levels
+      .filter((level) => level.active !== false && (!level.schoolId || level.schoolId === context.schoolId))
+      .map((level) => level.code),
+    context.schoolType,
+  );
+}
+
+/**
+ * Charge les niveaux réellement ouverts. Supabase fait autorité en ligne ; la
+ * structure locale permet de conserver le même comportement hors connexion.
+ */
+export async function listConfiguredClassLevels(
+  context: Required<ClassSchoolContext>,
+) {
+  const defaults = getDefaultLevelsForSchoolType(context.schoolType);
+  const localStructure = readLocal<{ levels?: ConfiguredSchoolLevel[] }>(
+    STORAGE_KEYS.academicStructure,
+    { levels: [] },
+  );
+  const localLevels = resolveConfiguredClassLevels(localStructure.levels || [], context);
+  const status = await resolveStorageStatus();
+  if (status.mode !== "cloud") return localLevels.length ? localLevels : defaults;
+
+  try {
+    const { data, error } = await withTimeout(
+      createClient()
+        .from("school_levels")
+        .select("school_id,code,is_active")
+        .eq("school_id", context.schoolId)
+        .eq("is_active", true),
+    );
+    if (error) return localLevels.length ? localLevels : defaults;
+    const remoteLevels = resolveConfiguredClassLevels(
+      (data || []).map((level) => ({
+        schoolId: String(level.school_id || ""),
+        code: String(level.code || ""),
+        active: Boolean(level.is_active),
+      })),
+      context,
+    );
+    return remoteLevels.length ? remoteLevels : localLevels.length ? localLevels : defaults;
+  } catch {
+    return localLevels.length ? localLevels : defaults;
+  }
+}
 
 export function readClasses(context: ClassSchoolContext = {}) {
   const school = readLocal<{ id?: string; schoolType?: string } | null>(STORAGE_KEYS.school, null);

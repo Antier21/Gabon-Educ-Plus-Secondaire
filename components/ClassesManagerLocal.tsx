@@ -4,12 +4,12 @@ import Link from "next/link";
 import { ChangeEvent, FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { ArrowLeft, Cloud, Download, Edit3, GraduationCap, LoaderCircle, Plus, Search, Trash2, Upload, UserPlus, Users, X } from "lucide-react";
 import { Brand } from "./Brand";
-import { classesToCsv, deleteClassRecord, deleteStudent, listClasses, parseStudentCsv, saveClassRecord, saveStudent, type ClassRecord, type ClassStudent } from "@/lib/class-store";
+import { classesToCsv, deleteClassRecord, deleteStudent, listClasses, listConfiguredClassLevels, parseStudentCsv, saveClassRecord, saveStudent, type ClassRecord, type ClassStudent } from "@/lib/class-store";
 import { readLocal, storageModeLabel, STORAGE_KEYS, type StorageMode } from "@/lib/storage-mode";
 import styles from "./ClassesManager.module.css";
 import { useSubscriptionAccess } from "@/lib/subscriptions/use-subscription-access";
 import { SubscriptionReadOnlyPanel } from "@/components/SubscriptionReadOnlyPanel";
-import { getDefaultLevelsForSchoolType, getDefaultSubjectsForSchoolType, type SchoolEducationLevel } from "@/lib/school-profiles";
+import { getDefaultLevelsForSchoolType, getDefaultSubjectsForSchoolType, levelCycleForCode, type SchoolEducationLevel } from "@/lib/school-profiles";
 import { PRODUCT, productAllowsSchoolType } from "@/lib/product-edition";
 import { resolveActiveSchoolContext } from "@/lib/active-school";
 import { BackToSpace } from "@/components/BackToSpace";
@@ -21,14 +21,15 @@ export function ClassesManagerLocal() {
   const [classes, setClasses] = useState<ClassRecord[]>([]); const [mode, setMode] = useState<StorageMode>("demo"); const [statusText, setStatusText] = useState("");
   const [ready, setReady] = useState(false); const [saving, setSaving] = useState(false); const [notice, setNotice] = useState<Notice>(null); const [query, setQuery] = useState("");
   const [classModal, setClassModal] = useState(false); const [studentClassId, setStudentClassId] = useState<string | null>(null); const [editingClass, setEditingClass] = useState<ClassRecord | null>(null); const [editingStudent, setEditingStudent] = useState<ClassStudent | null>(null);
+  const [configuredClassLevels, setConfiguredClassLevels] = useState<string[] | null>(null);
 
   const cachedSchoolProfile = readLocal<{ schoolType?: SchoolEducationLevel } | null>(STORAGE_KEYS.school, null);
   const cachedSchoolType = cachedSchoolProfile?.schoolType && productAllowsSchoolType(cachedSchoolProfile.schoolType) ? cachedSchoolProfile.schoolType : null;
   const [schoolType, setSchoolType] = useState<SchoolEducationLevel | null>(cachedSchoolType || PRODUCT.defaultSchoolType);
   const [activeSchoolId, setActiveSchoolId] = useState<string>(readLocal<string>(STORAGE_KEYS.activeSchool, ""));
   const classLevels = useMemo(
-    () => schoolType ? getDefaultLevelsForSchoolType(schoolType) : [],
-    [schoolType],
+    () => configuredClassLevels || (schoolType ? getDefaultLevelsForSchoolType(schoolType) : []),
+    [configuredClassLevels, schoolType],
   );
   const classSubjects = useMemo(() => {
     const standard = schoolType ? getDefaultSubjectsForSchoolType(schoolType) : [];
@@ -52,16 +53,25 @@ export function ClassesManagerLocal() {
       const resolvedSchool = schoolContext.school;
       setSchoolType(resolvedSchool.schoolType);
       setActiveSchoolId(resolvedSchool.id);
-      await refreshClasses(resolvedSchool.id, resolvedSchool.schoolType);
+      const [levels] = await Promise.all([
+        listConfiguredClassLevels({ schoolId: resolvedSchool.id, schoolType: resolvedSchool.schoolType }),
+        refreshClasses(resolvedSchool.id, resolvedSchool.schoolType),
+      ]);
+      setConfiguredClassLevels(levels);
     } catch (error) {
       const fallbackType = cachedSchoolType || PRODUCT.defaultSchoolType;
       const fallbackSchoolId = readLocal<string>(STORAGE_KEYS.activeSchool, "");
       setSchoolType(fallbackType);
       setActiveSchoolId(fallbackSchoolId);
       if (fallbackSchoolId && fallbackType) {
-        await refreshClasses(fallbackSchoolId, fallbackType);
+        const [levels] = await Promise.all([
+          listConfiguredClassLevels({ schoolId: fallbackSchoolId, schoolType: fallbackType }),
+          refreshClasses(fallbackSchoolId, fallbackType),
+        ]);
+        setConfiguredClassLevels(levels);
       } else {
         setClasses([]);
+        setConfiguredClassLevels(null);
       }
       setNotice({ kind: "error", text: error instanceof Error ? error.message : "Impossible de résoudre l’établissement actif." });
     } finally {
@@ -119,13 +129,13 @@ export function ClassesManagerLocal() {
     <div className={`${styles.mode} ${mode==="offline"?styles.offline:""}`}><Cloud/> {storageModeLabel(mode)} · {statusText}</div>
     {notice&&<div className={`${styles.notice} ${styles[notice.kind]}`}>{notice.text}<button onClick={()=>setNotice(null)}><X/></button></div>}
     <label className={styles.search}><Search/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Rechercher une classe ou un élève…"/></label>
-    {!ready?<div className={styles.loading}><LoaderCircle className={styles.spin}/> Chargement…</div>:filtered.length===0?<div className={styles.empty}><GraduationCap/><h2>{classes.length?"Aucun résultat":"Votre première classe vous attend"}</h2><p>{classes.length?"Modifiez votre recherche.":"Créez une classe, puis ajoutez-y vos élèves."}</p>{!classes.length&&<button className="btn btn-primary" disabled={subscriptionAccess.loading || subscriptionAccess.blocked || !activeSchoolId || !schoolType || classLevels.length === 0} onClick={()=>setClassModal(true)}><Plus/> Créer une classe</button>}</div>:<div className={styles.grid}>{filtered.map(item=><article className={styles.card} key={item.id}><div className={styles.cardHead}><span className={styles.cardIcon}><GraduationCap/></span><div><small>{item.level} · {item.academicYear}</small><h2>{item.name}</h2><p>{item.room?`Salle ${item.room}`:"Salle non renseignée"}{item.mainSubject?` · ${item.mainSubject}`:""}</p></div><div className={styles.cardMenu}><button aria-label="Modifier la classe" onClick={()=>{setEditingClass(item);setClassModal(true);}}><Edit3/></button><button className={styles.danger} aria-label="Supprimer la classe" onClick={()=>void removeClass(item)}><Trash2/></button></div></div>
+    {!ready?<div className={styles.loading}><LoaderCircle className={styles.spin}/> Chargement…</div>:filtered.length===0?<div className={styles.empty}><GraduationCap/><h2>{classes.length?"Aucun résultat":"Votre première classe vous attend"}</h2><p>{classes.length?"Modifiez votre recherche.":"Créez une classe, puis ajoutez-y vos élèves."}</p>{!classes.length&&<button className="btn btn-primary" disabled={subscriptionAccess.loading || subscriptionAccess.blocked || !activeSchoolId || !schoolType || classLevels.length === 0} onClick={()=>setClassModal(true)}><Plus/> Créer une classe</button>}</div>:<div className={styles.grid}>{filtered.map(item=><article className={styles.card} key={item.id}><div className={styles.cardHead}><span className={styles.cardIcon}><GraduationCap/></span><div><small>{levelCycleForCode(item.level)} · {item.level} · {item.academicYear}</small><h2>{item.name}</h2><p>{item.room?`Salle ${item.room}`:"Salle non renseignée"}{item.mainSubject?` · ${item.mainSubject}`:""}</p></div><div className={styles.cardMenu}><button aria-label="Modifier la classe" onClick={()=>{setEditingClass(item);setClassModal(true);}}><Edit3/></button><button className={styles.danger} aria-label="Supprimer la classe" onClick={()=>void removeClass(item)}><Trash2/></button></div></div>
       <div className={styles.rosterTitle}><b>Liste des élèves</b><span>{item.students.length}</span></div><div className={styles.studentList}>{item.students.length===0?<p>Aucun élève pour le moment.</p>:item.students.map(student=><div key={student.id}><span>{student.firstName[0]}{student.lastName[0]}</span><div><b>{student.lastName.toLocaleUpperCase("fr")} {student.firstName}</b><small>{student.email||"Sans e-mail"}</small></div><div className={styles.studentActions}><button aria-label="Modifier l’élève" onClick={()=>{setEditingStudent(student);setStudentClassId(item.id);}}><Edit3/></button><button aria-label="Supprimer l’élève" onClick={()=>void removeStudent(item,student)}><X/></button></div></div>)}</div>
       <div className={styles.cardActions}><button className={styles.addStudent} onClick={()=>{setEditingStudent(null);setStudentClassId(item.id);}}><UserPlus/> Ajouter</button><label><Upload/> Importer CSV<input type="file" accept=".csv,text/csv" onChange={event=>void importCsv(event,item)}/></label><button onClick={()=>exportCsv(item)}><Download/> Exporter</button></div>
     </article>)}</div>}
     </fieldset>
   </section>
-  {classModal&&!subscriptionAccess.loading&&!subscriptionAccess.blocked&&<div className={styles.backdrop} role="dialog" aria-modal="true"><form className={styles.modal} onSubmit={submitClass}><header><div><h2>{editingClass?"Modifier la classe":"Créer une classe"}</h2><p>Les informations peuvent être modifiées plus tard.</p></div><button type="button" onClick={()=>{setClassModal(false);setEditingClass(null);}}><X/></button></header><div className={styles.two}><label>Nom<input name="name" required maxLength={80} defaultValue={editingClass?.name} placeholder={classLevels[0]?`${classLevels[0]} A`:"Nom de la classe"}/></label><label>Niveau<select name="level" disabled={!schoolType || classLevels.length === 0} defaultValue={editingClass?.level||classLevels[0]||""}>{classLevels.map(level=><option key={level}>{level}</option>)}</select></label></div><div className={styles.two}><label>Année scolaire<input name="academicYear" required defaultValue={editingClass?.academicYear||"2026-2027"}/></label><label>Salle <span>(facultatif)</span><input name="room" defaultValue={editingClass?.room}/></label></div><label>Matière principale <span>(facultatif)</span><select name="mainSubject" defaultValue={editingClass?.mainSubject||""}><option value="">Aucune</option>{classSubjects.map(subject=><option key={subject}>{subject}</option>)}</select></label><footer><button type="button" className="btn btn-light" onClick={()=>setClassModal(false)}>Annuler</button><button className="btn btn-primary" disabled={saving || !ready || !activeSchoolId || !schoolType || classLevels.length === 0}>{saving&&<LoaderCircle className={styles.spin}/>} {saving ? "Enregistrement…" : "Enregistrer"}</button></footer></form></div>}
+  {classModal&&!subscriptionAccess.loading&&!subscriptionAccess.blocked&&<div className={styles.backdrop} role="dialog" aria-modal="true"><form className={styles.modal} onSubmit={submitClass}><header><div><h2>{editingClass?"Modifier la classe":"Créer une classe"}</h2><p>Les informations peuvent être modifiées plus tard.</p></div><button type="button" onClick={()=>{setClassModal(false);setEditingClass(null);}}><X/></button></header><div className={styles.two}><label>Nom<input name="name" required maxLength={80} defaultValue={editingClass?.name} placeholder={classLevels[0]?`${classLevels[0]} A`:"Nom de la classe"}/></label><label>Niveau<select name="level" required disabled={!schoolType || classLevels.length === 0} defaultValue={editingClass?.level||classLevels[0]||""}>{classLevels.map(level=><option key={level}>{level}</option>)}</select></label></div><div className={styles.two}><label>Année scolaire<input name="academicYear" required defaultValue={editingClass?.academicYear||"2026-2027"}/></label><label>Salle <span>(facultatif)</span><input name="room" defaultValue={editingClass?.room}/></label></div><label>Matière principale <span>(facultatif)</span><select name="mainSubject" defaultValue={editingClass?.mainSubject||""}><option value="">Aucune</option>{classSubjects.map(subject=><option key={subject}>{subject}</option>)}</select></label><footer><button type="button" className="btn btn-light" onClick={()=>setClassModal(false)}>Annuler</button><button className="btn btn-primary" disabled={saving || !ready || !activeSchoolId || !schoolType || classLevels.length === 0}>{saving&&<LoaderCircle className={styles.spin}/>} {saving ? "Enregistrement…" : "Enregistrer"}</button></footer></form></div>}
   {studentClassId&&!subscriptionAccess.blocked&&<div className={styles.backdrop} role="dialog" aria-modal="true"><form className={styles.modal} onSubmit={submitStudent}><header><div><h2>{editingStudent?"Modifier l’élève":"Ajouter un élève"}</h2><p>Aucun compte utilisateur n’est nécessaire.</p></div><button type="button" onClick={()=>{setStudentClassId(null);setEditingStudent(null);}}><X/></button></header><div className={styles.two}><label>Prénom<input name="firstName" required defaultValue={editingStudent?.firstName}/></label><label>Nom<input name="lastName" required defaultValue={editingStudent?.lastName}/></label></div><label>E-mail <span>(facultatif)</span><input name="email" type="email" defaultValue={editingStudent?.email}/></label><footer><button type="button" className="btn btn-light" onClick={()=>setStudentClassId(null)}>Annuler</button><button className="btn btn-primary" disabled={saving}>Enregistrer</button></footer></form></div>}
   </main>;
 }

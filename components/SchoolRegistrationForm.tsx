@@ -11,12 +11,14 @@ import {
   getDefaultLevelsForSchoolType,
   getDefaultSchoolProfile,
   getSchoolProfileByKey,
+  groupLevelsByCycle,
   levelCycleForCode,
   normalizeSchoolSector,
   normalizeSchoolType,
+  selectSchoolLevels,
   type SchoolProfileKey,
 } from "@/lib/school-profiles";
-import { PRODUCT } from "@/lib/product-edition";
+import { PRODUCT, PRODUCT_EDITION } from "@/lib/product-edition";
 
 function id() {
   return crypto.randomUUID();
@@ -41,6 +43,7 @@ export function SchoolRegistrationForm({ profileKey }: { profileKey?: string }) 
   const [messageErreur, setMessageErreur] = useState(false);
   const [sessionManquante, setSessionManquante] = useState(false);
   const levels = useMemo(() => getDefaultLevelsForSchoolType(schoolType), [schoolType]);
+  const levelGroups = useMemo(() => groupLevelsByCycle(levels), [levels]);
   const profileLabel = formatSchoolProfile(schoolType, schoolSector);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -57,6 +60,13 @@ export function SchoolRegistrationForm({ profileKey }: { profileKey?: string }) 
     const normalizedType = normalizeSchoolType(schoolType);
     const normalizedSector = normalizeSchoolSector(schoolSector);
     const academicYear = String(data.get("academicYear") || "2026-2027").trim() || "2026-2027";
+    const selectedLevels = selectSchoolLevels(data.getAll("openLevels").map(String), normalizedType);
+    if (!selectedLevels.length) {
+      setMessageErreur(true);
+      setMessage("Sélectionnez au moins un niveau ouvert dans l’établissement.");
+      setSaving(false);
+      return;
+    }
 
     let cloudSchoolId = "";
     const cloudConfigured = Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL && (process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY));
@@ -74,7 +84,7 @@ export function SchoolRegistrationForm({ profileKey }: { profileKey?: string }) 
           return;
         }
         {
-          const { data: createdSchoolId, error } = await supabase.rpc("register_school_from_onboarding", {
+          const commonRegistrationPayload = {
             school_name: name,
             requested_school_type: normalizedType,
             requested_school_sector: normalizedSector,
@@ -85,10 +95,18 @@ export function SchoolRegistrationForm({ profileKey }: { profileKey?: string }) 
             school_phone: String(data.get("phone") || ""),
             school_email: String(data.get("email") || ""),
             academic_year_label: academicYear,
-          });
+          };
+          const { data: createdSchoolId, error } = PRODUCT_EDITION === "secondary"
+            ? await supabase.rpc("register_secondary_school_from_onboarding", {
+                ...commonRegistrationPayload,
+                requested_level_codes: selectedLevels,
+              })
+            : await supabase.rpc("register_school_from_onboarding", commonRegistrationPayload);
           if (error) {
             if (error.code === "PGRST202") {
-              throw new Error("La fonction Supabase register_school_from_onboarding est absente. Exécutez la migration 047_v01098_restore_onboarding_rpc.sql dans Supabase.");
+              throw new Error(PRODUCT_EDITION === "secondary"
+                ? "La fonction Supabase d’inscription secondaire est absente. Exécutez la migration 104_secondary_onboarding_selected_levels.sql dans Supabase."
+                : "La fonction Supabase register_school_from_onboarding est absente. Exécutez la migration 047_v01098_restore_onboarding_rpc.sql dans Supabase.");
             }
             throw error;
           }
@@ -175,7 +193,7 @@ export function SchoolRegistrationForm({ profileKey }: { profileKey?: string }) 
         reopenedReason: "",
         updatedAt: now,
       })),
-      levels: levels.map((code) => ({
+      levels: selectedLevels.map((code) => ({
         id: id(),
         schoolId,
         code,
@@ -205,8 +223,13 @@ export function SchoolRegistrationForm({ profileKey }: { profileKey?: string }) 
         </div>
       </div>
       <div className="levels-preview">
-        <span>Niveaux qui seront préparés automatiquement :</span>
-        <div>{levels.map((level) => <b key={level}>{level}</b>)}</div>
+        <span>Niveaux ouverts dans l’établissement :</span>
+        {Object.entries(levelGroups).map(([cycle, cycleLevels]) => (
+          <fieldset className="levels-cycle-group" key={cycle}>
+            <legend>{cycle}</legend>
+            <div>{cycleLevels.map((level) => <label className="level-choice" key={level}><input type="checkbox" name="openLevels" value={level} defaultChecked /> <b>{level}</b></label>)}</div>
+          </fieldset>
+        ))}
       </div>
       <div className="form-row">
         <label>Nom de l’établissement<input name="name" required placeholder="Ex. Établissement Mbélé" /></label>

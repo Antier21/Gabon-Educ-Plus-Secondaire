@@ -1004,6 +1004,33 @@ textarea:focus {
   color: #0b6f51;
   font-size: 12px;
 }
+.levels-cycle-group {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.levels-cycle-group legend {
+  margin-bottom: 7px;
+  color: #183d32;
+  font-size: 13px;
+  font-weight: 800;
+}
+.school-registration-form .level-choice {
+  display: inline-flex;
+  align-items: center;
+  width: auto;
+  cursor: pointer;
+}
+.school-registration-form .level-choice input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  padding: 0;
+  accent-color: #08734f;
+}
 .spin-icon { width: 17px; height: 17px; animation: spin 1s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 

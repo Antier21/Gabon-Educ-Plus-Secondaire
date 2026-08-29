@@ -41,12 +41,13 @@ export const SCHOOL_SECTOR_LABELS: Record<SchoolSector, string> = { public: "Pub
 
 export const PRESCHOOL_LEVELS = ["Petite Section", "Moyenne Section", "Grande Section"] as const;
 export const PRIMARY_ELEMENTARY_LEVELS = ["1ère Année", "2e Année", "3e Année", "4e Année", "5e Année"] as const;
+export const SECONDARY_LEVELS = ["6e", "5e", "4e", "3e", "2nde", "1re", "Terminale"] as const;
 
 export const DEFAULT_LEVELS_BY_SCHOOL_TYPE: Record<SchoolEducationLevel, string[]> = {
   primary: [...PRESCHOOL_LEVELS, ...PRIMARY_ELEMENTARY_LEVELS],
   middle_school: ["6e", "5e", "4e", "3e"],
   high_school: ["2nde", "1re", "Terminale"],
-  complex_school: ["1ère Année", "2e Année", "3e Année", "4e Année", "5e Année", "6e", "5e", "4e", "3e", "2nde", "1re", "Terminale"],
+  complex_school: ["1ère Année", "2e Année", "3e Année", "4e Année", "5e Année", ...SECONDARY_LEVELS],
 };
 
 const LEVEL_ALIASES: Record<string, string> = {
@@ -131,6 +132,20 @@ export function getDefaultLevelsForSchoolType(type?: string | null) {
       : [...DEFAULT_LEVELS_BY_SCHOOL_TYPE.middle_school, ...DEFAULT_LEVELS_BY_SCHOOL_TYPE.high_school];
   }
   return DEFAULT_LEVELS_BY_SCHOOL_TYPE[normalized];
+}
+
+/** Retourne une sélection de niveaux autorisés dans l'ordre scolaire canonique. */
+export function selectSchoolLevels(values: readonly string[], type?: string | null) {
+  const requested = new Set(values.map(normalizeSchoolLevel));
+  return getDefaultLevelsForSchoolType(type).filter((level) => requested.has(level));
+}
+
+export function groupLevelsByCycle(levels: readonly string[]) {
+  return levels.reduce<Record<string, string[]>>((groups, level) => {
+    const cycle = levelCycleForCode(level);
+    (groups[cycle] ||= []).push(level);
+    return groups;
+  }, {});
 }
 
 export const PRESCHOOL_LEARNING_DOMAINS = [

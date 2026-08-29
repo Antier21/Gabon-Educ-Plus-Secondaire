@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_SUBJECTS_BY_SCHOOL_TYPE, filterLevelsForSchoolType, getDefaultLevelsForSchoolType, getDefaultSubjectsForLevel, isLevelAllowedForSchoolType, isPreschoolLevel, levelCycleForCode, normalizeSchoolLevel, PRESCHOOL_LEARNING_DOMAINS, SCHOOL_PROFILE_OPTIONS } from "./school-profiles";
+import { DEFAULT_SUBJECTS_BY_SCHOOL_TYPE, filterLevelsForSchoolType, getDefaultLevelsForSchoolType, getDefaultSchoolProfile, getDefaultSubjectsForLevel, getSchoolProfileByKey, groupLevelsByCycle, isLevelAllowedForSchoolType, isPreschoolLevel, levelCycleForCode, normalizeSchoolLevel, PRESCHOOL_LEARNING_DOMAINS, SCHOOL_PROFILE_OPTIONS, SECONDARY_LEVELS, selectSchoolLevels } from "./school-profiles";
 import { PRODUCT, PRODUCT_EDITION, productAllowsSchoolType } from "./product-edition";
 
 describe("school profile integrity", () => {
@@ -62,5 +62,31 @@ describe("school profile integrity", () => {
     expect(SCHOOL_PROFILE_OPTIONS.some((profile) => profile.schoolType === "primary")).toBe(false);
     expect(SCHOOL_PROFILE_OPTIONS.some((profile) => profile.schoolType === "middle_school" || profile.schoolType === "high_school")).toBe(false);
     expect(getDefaultLevelsForSchoolType("complex_school")).toEqual(["6e","5e","4e","3e","2nde","1re","Terminale"]);
+  });
+  it("impose le profil unique dans l’onboarding secondaire", () => {
+    expect(getDefaultSchoolProfile()).toMatchObject({ key: "secondary-school", schoolType: "complex_school" });
+    expect(getSchoolProfileByKey("primary-school")).toBeNull();
+    expect(getSchoolProfileByKey("middle-school")).toBeNull();
+    expect(getSchoolProfileByKey("high-school")).toBeNull();
+  });
+  it("propose exactement les niveaux secondaires dans l’ordre scolaire", () => {
+    expect(getDefaultLevelsForSchoolType("complex_school")).toEqual([...SECONDARY_LEVELS]);
+    expect(groupLevelsByCycle(SECONDARY_LEVELS)).toEqual({
+      "Collège": ["6e", "5e", "4e", "3e"],
+      "Lycée": ["2nde", "1re", "Terminale"],
+    });
+  });
+  it("autorise une ouverture partielle sans changer le profil", () => {
+    expect(selectSchoolLevels(["Terminale", "6ème", "3e", "CM2", "PS"], "complex_school")).toEqual(["6e", "3e", "Terminale"]);
+    expect(getDefaultSchoolProfile()).toMatchObject({ key: "secondary-school", schoolType: "complex_school" });
+  });
+  it("accepte chaque niveau secondaire et refuse les niveaux primaire et maternel", () => {
+    for (const level of SECONDARY_LEVELS) {
+      expect(isLevelAllowedForSchoolType(level, "complex_school")).toBe(true);
+      expect(isPreschoolLevel(level)).toBe(false);
+    }
+    for (const level of ["Petite Section", "Grande Section", "1ère Année", "CM2"]) {
+      expect(isLevelAllowedForSchoolType(level, "complex_school")).toBe(false);
+    }
   });
 });

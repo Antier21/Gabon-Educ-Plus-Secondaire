@@ -1,9 +1,10 @@
 import { ClassesManagerLocal } from "@/components/ClassesManagerLocal";
 import { RequireRole } from "@/components/RequireRole";
 import { SECRETARIAT_ROLES } from "@/lib/roles/page-policies";
+import { productTitle } from "@/lib/product-edition";
 
 export const metadata = {
-  title: "Gestion des classes | Gabon Éduc+ Primaire",
+  title: productTitle("Gestion des classes"),
 };
 
 export default function ClassesAdministrationPage() {
