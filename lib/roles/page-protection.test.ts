@@ -54,7 +54,7 @@ const direction = [
   "diagnostic", "modules-a-venir", "abonnement",
 ] as const;
 const secretariat = [
-  "secretariat", "eleves", "parents", "inscription", "inscriptions", "classes", "personnel",
+  "secretariat", "eleves", "parents", "inscriptions", "classes", "personnel",
 ] as const;
 const communication = ["communication", "annonces", "notifications"] as const;
 const pedagogy = [
@@ -65,7 +65,7 @@ const pedagogy = [
 ] as const;
 const publicRoutes = [
   "", "connexion", "connexion-administration", "connexion-eleves", "connexion-parents",
-  "connexion-vie-scolaire", "ouvrir-compte", "enregistrer-etablissement", "espaces",
+  "connexion-vie-scolaire", "ouvrir-compte", "inscription", "enregistrer-etablissement", "espaces",
   "mot-de-passe-oublie", "erreur",
 ] as const;
 
@@ -198,6 +198,12 @@ describe("routes publiques et noms voisins", () => {
   });
   it("ne transforme pas un nom voisin inexistant en page publique", () => {
     expect(existsSync(resolve(app, "connexion-factice/page.tsx"))).toBe(false);
+  });
+  it("sépare l’ouverture de compte de la gestion interne des inscriptions", () => {
+    const middleware = readFileSync(resolve(process.cwd(), "middleware.ts"), "utf8");
+    expect(middleware).toContain('"/gabon-educ/inscriptions"');
+    expect(middleware).not.toContain('"/gabon-educ/inscription",');
+    expect(middleware).toContain("if (isPublicPath(pathname)) return NextResponse.next();");
   });
 });
 

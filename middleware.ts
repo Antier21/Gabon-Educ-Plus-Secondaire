@@ -1,6 +1,6 @@
 import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
-import { loginPathFor } from "@/lib/auth/login-paths";
+import { isPublicPath, loginPathFor } from "@/lib/auth/login-paths";
 
 type CookieToSet = { name: string; value: string; options?: CookieOptions };
 
@@ -37,7 +37,7 @@ const protectedPrefixes = [
   "/gabon-educ/creer-enseignant",
   "/gabon-educ/eleves",
   "/gabon-educ/parents",
-  "/gabon-educ/inscription",
+  "/gabon-educ/inscriptions",
   "/gabon-educ/classes",
   "/gabon-educ/matieres",
   "/gabon-educ/emplois-du-temps",
@@ -74,7 +74,8 @@ const protectedPrefixes = [
  */
 export async function middleware(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
-  if (!protectedPrefixes.some(prefix => pathname.startsWith(prefix))) return NextResponse.next();
+  if (isPublicPath(pathname)) return NextResponse.next();
+  if (!protectedPrefixes.some(prefix => pathname === prefix || pathname.startsWith(`${prefix}/`))) return NextResponse.next();
 
   const response = NextResponse.next({ request });
   if (request.cookies.get("gabon-educ-demo-session")?.value === "1") return response;

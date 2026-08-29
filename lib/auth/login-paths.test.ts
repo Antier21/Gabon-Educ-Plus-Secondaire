@@ -5,6 +5,7 @@ describe("loginPathFor", () => {
   it("renvoie chaque espace vers sa propre porte", () => {
     expect(loginPathFor("/gabon-educ/administration")).toBe("/gabon-educ/connexion-administration");
     expect(loginPathFor("/gabon-educ/secretariat")).toBe("/gabon-educ/connexion-administration");
+    expect(loginPathFor("/gabon-educ/inscriptions")).toBe("/gabon-educ/connexion-administration");
     expect(loginPathFor("/gabon-educ/tableau-de-bord")).toBe("/gabon-educ/connexion");
     expect(loginPathFor("/gabon-educ/espace-parent")).toBe("/gabon-educ/connexion-parents");
     expect(loginPathFor("/gabon-educ/espace-eleve")).toBe("/gabon-educ/connexion-eleves");
@@ -47,6 +48,8 @@ describe("isPublicPath", () => {
     expect(isPublicPath("/gabon-educ/espaces")).toBe(true);
     expect(isPublicPath("/gabon-educ/connexion-administration")).toBe(true);
     expect(isPublicPath("/gabon-educ/ouvrir-compte")).toBe(true);
+    expect(isPublicPath("/gabon-educ/inscription")).toBe(true);
+    expect(isPublicPath("/gabon-educ/inscriptions")).toBe(false);
   });
 
   it("ne prend pas un écran de travail pour une page publique", () => {

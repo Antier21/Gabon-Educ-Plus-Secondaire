@@ -24,7 +24,7 @@ export const LOGIN_BY_PREFIX: ReadonlyArray<readonly [string, string]> = [
   ["/gabon-educ/creer-enseignant", "/gabon-educ/connexion-administration"],
   ["/gabon-educ/eleves", "/gabon-educ/connexion-administration"],
   ["/gabon-educ/parents", "/gabon-educ/connexion-administration"],
-  ["/gabon-educ/inscription", "/gabon-educ/connexion-administration"],
+  ["/gabon-educ/inscriptions", "/gabon-educ/connexion-administration"],
   ["/gabon-educ/classes", "/gabon-educ/connexion-administration"],
   ["/gabon-educ/matieres", "/gabon-educ/connexion-administration"],
   ["/gabon-educ/emplois-du-temps", "/gabon-educ/connexion-administration"],
@@ -73,7 +73,12 @@ export function loginPathFor(pathname: string): string {
  */
 const PUBLIC_PREFIXES = [
   "/gabon-educ/connexion",
+  "/gabon-educ/connexion-administration",
+  "/gabon-educ/connexion-eleves",
+  "/gabon-educ/connexion-parents",
+  "/gabon-educ/connexion-vie-scolaire",
   "/gabon-educ/ouvrir-compte",
+  "/gabon-educ/inscription",
   "/gabon-educ/enregistrer-etablissement",
   "/gabon-educ/espaces",
   "/gabon-educ/mot-de-passe-oublie",
@@ -82,5 +87,7 @@ const PUBLIC_PREFIXES = [
 
 export function isPublicPath(pathname: string): boolean {
   if (pathname === "/gabon-educ" || pathname === "/gabon-educ/") return true;
-  return PUBLIC_PREFIXES.some((prefix) => pathname.startsWith(prefix));
+  return PUBLIC_PREFIXES.some(
+    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
+  );
 }
