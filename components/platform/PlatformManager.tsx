@@ -2508,8 +2508,9 @@ function SubjectsView({ workspace, classes, persist }: ViewProps) {
     );
   }
 
-  const activeAssignments = workspace.assignments.filter((item) => item.active);
-  const activeSubjects = workspace.subjects.filter((item) => item.active);
+  const activeSchoolId = workspace.school?.id || "";
+  const activeAssignments = workspace.assignments.filter((item) => item.active && item.schoolId === activeSchoolId);
+  const activeSubjects = workspace.subjects.filter((item) => item.active && item.schoolId === activeSchoolId);
   const assignmentClassLevel = classes.find((item) => item.id === assignmentClassId)?.level;
   const eligibleAssignmentSubjects = assignmentClassLevel
     ? activeSubjects.filter((subject) => isSubjectCompatibleWithLevel(subject.label, assignmentClassLevel))

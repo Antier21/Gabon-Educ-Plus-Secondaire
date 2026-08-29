@@ -3,6 +3,7 @@ import {
   createModuleRepository,
   defaultPlatformWorkspace,
   loadPlatformWorkspace,
+  mergeActiveSchoolSubjects,
   readPlatformWorkspace,
   savePlatformWorkspace,
 } from "./store";
@@ -130,5 +131,18 @@ describe("stockage local plateforme", () => {
         lastName: "Ondo",
       }),
     ]);
+  });
+  it("ne fusionne que les matières cloud et locales de l’établissement actif", () => {
+    const subject = (id: string, schoolId: string, label: string) => ({
+      id, schoolId, code: id.toUpperCase(), label, color: "", icon: "", levelId: "",
+      coefficient: 1, weeklyHours: 0, category: "", bulletinOrder: 1, active: true,
+      createdAt: "", updatedAt: "",
+    });
+    const result = mergeActiveSchoolSubjects(
+      "school-a",
+      [subject("custom", "school-a", "Matière personnalisée"), subject("foreign", "school-b", "Étrangère")],
+      [subject("french", "school-a", "Français"), subject("remote-foreign", "school-b", "Autre")],
+    );
+    expect(result.map((item) => item.label)).toEqual(["Matière personnalisée", "Français"]);
   });
 });

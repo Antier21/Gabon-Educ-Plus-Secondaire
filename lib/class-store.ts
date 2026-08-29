@@ -15,7 +15,7 @@ import type { SyncState } from "@/lib/lesson-store";
 import { getDefaultLevelsForSchoolType, getDefaultSubjectsForSchoolType, isLevelAllowedForSchoolType, normalizeSchoolLevel, selectSchoolLevels } from "@/lib/school-profiles";
 import { PRODUCT } from "@/lib/product-edition";
 import { enqueueBusinessOperation } from "@/lib/sync/business-operation";
-import { updateOperationStatus } from "@/lib/sync/sync-manager";
+import { processQueue, updateOperationStatus } from "@/lib/sync/sync-manager";
 import { createSupabaseSyncTransport } from "@/lib/sync/supabase-transport";
 import { assertSubscriptionWriteAllowed } from "@/lib/subscriptions/write-guard";
 
@@ -183,6 +183,11 @@ export async function listClasses(context: ClassSchoolContext = {}): Promise<Cla
   if (status.mode !== "cloud")
     return { items: local, mode: status.mode, message: status.message };
   try {
+    // Reprend automatiquement les classes restées en attente après une erreur
+    // de référence. L'upsert conserve leur UUID local : le rejeu est idempotent
+    // et ne peut pas créer une seconde classe.
+    if (local.some((item) => item.syncState === "pending"))
+      await processQueue(createSupabaseSyncTransport(), 10);
     const { data, error } = await withTimeout(
       createClient()
         .from("class_groups")

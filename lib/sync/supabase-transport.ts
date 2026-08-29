@@ -15,6 +15,7 @@ import type {
   SyncTransport,
 } from "./types";
 import { confirmDeletedByReadBack } from "@/lib/supabase/confirm-write";
+import { resolveSecondaryGradeLevelCode } from "./secondary-grade-levels";
 
 type SupabaseClient = ReturnType<typeof createClient>;
 const uuidPattern =
@@ -80,17 +81,14 @@ async function resolveGradeLevel(
     // colonne school_id. Filtrer dessus provoquait une erreur PostgREST
     // (« column grade_levels.school_id does not exist ») qui faisait échouer
     // silencieusement toute création de classe.
-    let result = await client
+    const canonicalCode = resolveSecondaryGradeLevelCode(level);
+    if (!canonicalCode)
+      throw new Error(`Niveau secondaire non pris en charge : ${level}.`);
+    const result = await client
       .from("grade_levels")
       .select("id")
-      .eq("code", level)
+      .eq("code", canonicalCode)
       .maybeSingle();
-    if (!result.data)
-      result = await client
-        .from("grade_levels")
-        .select("id")
-        .ilike("name", level)
-        .maybeSingle();
     if (result.error || !result.data?.id)
       throw new Error(`Niveau Supabase introuvable : ${level}.`);
     mutation.row.grade_level_id = result.data.id;
@@ -312,17 +310,14 @@ async function resolveLessonReferences(
   if (subjectResult.error || !subjectResult.data?.id)
     throw new Error(`Matière Supabase introuvable : ${subject}.`);
 
-  let gradeResult = await client
+  const canonicalCode = resolveSecondaryGradeLevelCode(grade);
+  if (!canonicalCode)
+    throw new Error(`Niveau secondaire non pris en charge : ${grade}.`);
+  const gradeResult = await client
     .from("grade_levels")
     .select("id")
-    .eq("code", grade)
+    .eq("code", canonicalCode)
     .maybeSingle();
-  if (!gradeResult.data)
-    gradeResult = await client
-      .from("grade_levels")
-      .select("id")
-      .ilike("name", grade)
-      .maybeSingle();
   if (gradeResult.error || !gradeResult.data?.id)
     throw new Error(`Niveau Supabase introuvable : ${grade}.`);
 

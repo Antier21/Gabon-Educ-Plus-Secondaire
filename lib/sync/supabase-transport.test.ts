@@ -194,7 +194,7 @@ describe("transport complet file vers Supabase", () => {
       });
 
     add("classes", "00000000-0000-4000-8000-000000000001", {
-      class: { name: "5e A", level: "5e", academicYear: "2026-2027" },
+      class: { name: "6e A", level: "6e", academicYear: "2026-2027" },
     });
     add("students", "00000000-0000-4000-8000-000000000002", {
       student: {

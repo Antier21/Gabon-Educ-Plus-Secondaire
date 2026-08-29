@@ -17,6 +17,7 @@ import { markModuleOperationsSynced, processQueue } from "@/lib/sync/sync-manage
 import { createSupabaseSyncTransport } from "@/lib/sync/supabase-transport";
 import type { SyncOperationMetadata } from "@/lib/sync/types";
 import type { Guardian, GuardianLink, PlatformWorkspace } from "./types";
+import type { SchoolSubject } from "./types";
 import { readClasses } from "@/lib/class-store";
 import { filterLevelsForSchoolType } from "@/lib/school-profiles";
 import { PRODUCT, productAllowsSchoolType } from "@/lib/product-edition";
@@ -41,6 +42,17 @@ const emptyWorkspace: PlatformWorkspace = {
   reportWorkflow: [],
   updatedAt: "",
 };
+
+export function mergeActiveSchoolSubjects(
+  schoolId: string,
+  localSubjects: readonly SchoolSubject[],
+  remoteSubjects: readonly SchoolSubject[] | null,
+) {
+  const local = localSubjects.filter((item) => item.schoolId === schoolId);
+  if (remoteSubjects === null) return local;
+  const remote = remoteSubjects.filter((item) => item.schoolId === schoolId);
+  return Array.from(new Map([...local, ...remote].map((item) => [item.id, item])).values());
+}
 export const defaultPlatformWorkspace: PlatformWorkspace = emptyWorkspace;
 
 type Identified = { id: string };
@@ -148,8 +160,12 @@ function normalize(
     students: input?.students || [],
     guardians: input?.guardians || [],
     guardianLinks: input?.guardianLinks || [],
-    subjects: input?.subjects || [],
-    assignments: input?.assignments || [],
+    subjects: school
+      ? (input?.subjects || []).filter((item) => item.schoolId === school.id)
+      : [],
+    assignments: school
+      ? (input?.assignments || []).filter((item) => item.schoolId === school.id)
+      : [],
     timetable: input?.timetable || [],
     attendance: input?.attendance || [],
     announcements: input?.announcements || [],
@@ -417,6 +433,30 @@ export async function loadPlatformWorkspace(): Promise<{
     if (assignmentsResult.error)
       console.warn("Affectations pédagogiques indisponibles :", assignmentsResult.error);
 
+    const subjectsResult = schoolId
+      ? await withTimeout(
+          createClient()
+            .from("school_subjects")
+            .select("id,school_id,school_level_id,code,label,color,icon,coefficient,weekly_hours,category,bulletin_order,is_active,created_at,updated_at")
+            .eq("school_id", schoolId),
+        ).catch(() => ({ data: null, error: null }))
+      : { data: null, error: null };
+    if (subjectsResult.error)
+      console.warn("Matières d’établissement indisponibles :", subjectsResult.error);
+    const remoteSubjects = ((subjectsResult.data || []) as Array<Record<string, unknown>>).map((row) => ({
+      id: String(row.id), schoolId: String(row.school_id || ""), code: String(row.code || ""),
+      label: String(row.label || ""), color: String(row.color || ""), icon: String(row.icon || ""),
+      levelId: String(row.school_level_id || ""), coefficient: Number(row.coefficient || 1),
+      weeklyHours: Number(row.weekly_hours || 0), category: String(row.category || ""),
+      bulletinOrder: Number(row.bulletin_order || 0), active: Boolean(row.is_active),
+      createdAt: String(row.created_at || ""), updatedAt: String(row.updated_at || ""),
+    }));
+    const mergedSubjects = mergeActiveSchoolSubjects(
+      schoolId,
+      resolvedBase.subjects,
+      subjectsResult.data === null ? null : remoteSubjects,
+    );
+
     const remoteAssignments = ((assignmentsResult.data || []) as Array<Record<string, unknown>>).map((row) => ({
       id: String(row.id),
       schoolId: String(row.school_id || ""),
@@ -535,6 +575,7 @@ export async function loadPlatformWorkspace(): Promise<{
       ...resolvedBase,
       students: mapRemoteStudents((studentResult.data || []) as Array<Record<string, unknown>>),
       users: nextUsers,
+      subjects: mergedSubjects,
       assignments: mergedAssignments,
       guardians: mergedGuardians,
       guardianLinks: mergedGuardianLinks,
