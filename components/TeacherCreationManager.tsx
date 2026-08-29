@@ -6,6 +6,7 @@ import { loadPlatformWorkspace, savePlatformWorkspace } from "@/lib/platform/sto
 import { listClasses, type ClassRecord } from "@/lib/class-store";
 import { suggestAccessIdentifier, normalizeAccessIdentifier } from "@/lib/access-identifiers";
 import { getDefaultSubjectsForSchoolType } from "@/lib/school-profiles";
+import { isSubjectCompatibleWithLevel, validateTeachingAssignment } from "@/lib/platform/teaching-assignments";
 import type { PlatformWorkspace, SchoolSubject, TeachingAssignment } from "@/lib/platform/types";
 import type { SyncOperationMetadata } from "@/lib/sync/types";
 import styles from "./TeacherCreationManager.module.css";
@@ -35,6 +36,7 @@ export function TeacherCreationManager() {
   const [msgKind, setMsgKind] = useState<"success" | "error">("success");
   const [saving, setSaving] = useState(false);
   const [assigning, setAssigning] = useState(false);
+  const [secondaryClassId, setSecondaryClassId] = useState("");
 
   async function reloadStaff(id: string) {
     const { data, error } = await client
@@ -210,18 +212,29 @@ export function TeacherCreationManager() {
       startsOn: "", endsOn: "", temporary: false, headTeacher: false, active: true,
       createdAt: created, updatedAt: created,
     };
+    const validationError = validateTeachingAssignment(workspace, classes, assignment);
+    if (validationError) {
+      setMsgKind("error");
+      setMsg(validationError);
+      return;
+    }
     await persistWorkspace(
       { ...workspace, assignments: [assignment, ...workspace.assignments] },
       { module: "assignments", operation: "create", entityId: assignment.id, payload: { assignment } },
       "Affectation pédagogique enregistrée.",
     );
     e.currentTarget.reset();
+    setSecondaryClassId("");
   }
 
   const availableStaff = staff.filter((item) => !item.pedagogical_user_id);
   const pedagogicalStaff = staff.filter((item) => item.pedagogical_user_id);
   const activeSubjects = useMemo(() => (workspace?.subjects || []).filter((item) => item.active), [workspace]);
   const primary = workspace?.school?.schoolType === "primary";
+  const secondaryLevel = classes.find((item) => item.id === secondaryClassId)?.level;
+  const secondarySubjects = secondaryLevel
+    ? activeSubjects.filter((item) => isSubjectCompatibleWithLevel(item.label, secondaryLevel))
+    : [];
 
   return (
     <main className={styles.page}>
@@ -274,10 +287,10 @@ export function TeacherCreationManager() {
           </div>
         ) : (
           <form className={styles.assignmentFormWide} onSubmit={assignSubject}>
-            <label className={styles.field}>Enseignant<select name="teacherId" required><option value="">Choisir</option>{pedagogicalStaff.map((item) => <option key={item.id} value={item.pedagogical_user_id || ""}>{item.first_name} {item.last_name}</option>)}</select></label>
-            <label className={styles.field}>Classe<select name="classId" required><option value="">Choisir</option>{classes.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
-            <label className={styles.field}>Matière<select name="subjectId" required><option value="">Choisir</option>{activeSubjects.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}</select></label>
-            <button className={styles.button} disabled={assigning || !activeSubjects.length}>Affecter l’enseignant</button>
+            <label className={styles.field}>Classe<select name="classId" required value={secondaryClassId} onChange={(event) => setSecondaryClassId(event.target.value)}><option value="">Choisir</option>{classes.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+            <label className={styles.field}>Matière<select name="subjectId" required disabled={!secondaryLevel}><option value="">Choisir</option>{secondarySubjects.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}</select></label>
+            <label className={styles.field}>Professeur<select name="teacherId" required><option value="">Choisir</option>{pedagogicalStaff.map((item) => <option key={item.id} value={item.pedagogical_user_id || ""}>{item.first_name} {item.last_name}</option>)}</select></label>
+            <button className={styles.button} disabled={assigning || !secondarySubjects.length}>Affecter le professeur</button>
           </form>
         )}
       </section>

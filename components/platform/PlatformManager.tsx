@@ -56,6 +56,7 @@ import type {
 import { LEGACY_KEYS, STORAGE_KEYS, type StorageMode } from "@/lib/storage-mode";
 import type { SyncOperationMetadata } from "@/lib/sync/types";
 import { getDefaultLevelsForSchoolType, getDefaultSubjectsForSchoolType, isSubjectAllowedForLevel, levelCycleForCode, formatSchoolProfile } from "@/lib/school-profiles";
+import { eligibleSecondaryTeachers, findMatchingActiveAssignment, isSubjectCompatibleWithLevel, replaceHeadTeacher, validateTeachingAssignment } from "@/lib/platform/teaching-assignments";
 import { buildAccessEmail, normalizeAccessIdentifier, suggestAccessIdentifier } from "@/lib/access-identifiers";
 import { generateMissingTimetable, inspectTimetableGeneration } from "@/lib/platform/timetable-generator";
 import {
@@ -2407,16 +2408,12 @@ function SubjectsView({ workspace, classes, persist }: ViewProps) {
     const form = event.currentTarget;
     const data = new FormData(form),
       created = now();
-    const selectedClass = classes.find((item) => item.id === field(data, "classId"));
-    const selectedSubject = workspace.subjects.find((item) => item.id === field(data, "subjectId"));
-    if (selectedClass && selectedSubject && !isSubjectAllowedForLevel(selectedSubject.label, selectedClass.level)) {
-      alert(`La matière « ${selectedSubject.label} » n’est pas proposée en ${selectedClass.level}.`);
-      return;
-    }
-    const assignment: TeachingAssignment = {
+    const schoolId = workspace.school?.id || "local";
+    const academicYearId = workspace.academicYears.find((item) => item.active)?.id || workspace.academicYears[0]?.id || "local";
+    const requestedAssignment: TeachingAssignment = {
       id: id(),
-      schoolId: workspace.school?.id || "local",
-      academicYearId: workspace.academicYears[0]?.id || "local",
+      schoolId,
+      academicYearId,
       classId: field(data, "classId"),
       subjectId: field(data, "subjectId"),
       teacherId: field(data, "teacherId"),
@@ -2428,20 +2425,50 @@ function SubjectsView({ workspace, classes, persist }: ViewProps) {
       createdAt: created,
       updatedAt: created,
     };
+    const matchingAssignment = requestedAssignment.headTeacher
+      ? findMatchingActiveAssignment(workspace.assignments, requestedAssignment)
+      : undefined;
+    const assignment: TeachingAssignment = matchingAssignment
+      ? { ...matchingAssignment, headTeacher: true, updatedAt: created }
+      : requestedAssignment;
+    const validationError = validateTeachingAssignment(workspace, classes, assignment);
+    if (validationError) {
+      alert(validationError);
+      return;
+    }
+    const replacedHeadTeachers = assignment.headTeacher
+      ? workspace.assignments.filter((item) => item.id !== assignment.id && item.active && item.headTeacher && item.classId === assignment.classId && item.academicYearId === assignment.academicYearId)
+      : [];
+    const assignments = assignment.headTeacher
+      ? replaceHeadTeacher(
+          matchingAssignment ? workspace.assignments : [assignment, ...workspace.assignments],
+          assignment,
+          created,
+        )
+      : [assignment, ...workspace.assignments];
     await persist(
       {
         ...workspace,
-        assignments: [assignment, ...workspace.assignments],
+        assignments,
       },
-      {
-        module: "assignments",
-        operation: "create",
-        entityId: assignment.id,
-        payload: {
-          assignment,
-          subject: workspace.subjects.find((item) => item.id === assignment.subjectId),
+      [
+        ...replacedHeadTeachers.map((item) => ({
+          module: "assignments" as const, operation: "update" as const, entityId: item.id,
+          payload: { assignment: { ...item, headTeacher: false, updatedAt: created } }, baseUpdatedAt: item.updatedAt,
+        })),
+        matchingAssignment ? {
+          module: "assignments" as const,
+          operation: "update" as const,
+          entityId: assignment.id,
+          payload: { assignment },
+          baseUpdatedAt: matchingAssignment.updatedAt,
+        } : {
+          module: "assignments" as const,
+          operation: "create" as const,
+          entityId: assignment.id,
+          payload: { assignment, subject: workspace.subjects.find((item) => item.id === assignment.subjectId) },
         },
-      },
+      ],
     );
     form.reset();
     setAssignmentClassId("");
@@ -2485,14 +2512,9 @@ function SubjectsView({ workspace, classes, persist }: ViewProps) {
   const activeSubjects = workspace.subjects.filter((item) => item.active);
   const assignmentClassLevel = classes.find((item) => item.id === assignmentClassId)?.level;
   const eligibleAssignmentSubjects = assignmentClassLevel
-    ? activeSubjects.filter((subject) => isSubjectAllowedForLevel(subject.label, assignmentClassLevel))
+    ? activeSubjects.filter((subject) => isSubjectCompatibleWithLevel(subject.label, assignmentClassLevel))
     : [];
-  const eligibleTeachers = workspace.users.filter(
-    (item) =>
-      ["teacher", "head_teacher"].includes(item.role) &&
-      item.status === "active" &&
-      item.invitationStatus === "accepted",
-  );
+  const eligibleTeachers = eligibleSecondaryTeachers(workspace.users, workspace.school?.id || "");
   const primary = workspace.school?.schoolType === "primary";
   const classesWithTitular = new Set(
     activeAssignments.filter((item) => item.headTeacher).map((item) => item.classId),
@@ -2588,7 +2610,7 @@ function SubjectsView({ workspace, classes, persist }: ViewProps) {
               <label>Classe<select name="classId" required value={assignmentClassId} onChange={(event) => setAssignmentClassId(event.target.value)}><option value="">Sélectionner une classe</option>{classes.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
               <label>Matière<select name="subjectId" required disabled={!assignmentClassLevel}><option value="">Sélectionner une matière</option>{eligibleAssignmentSubjects.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}</select></label>
               <label>Enseignant<select name="teacherId" required><option value="">Sélectionner un enseignant</option>{eligibleTeachers.map((item) => <option key={item.id} value={item.id}>{item.firstName} {item.lastName}</option>)}</select></label>
-              <label className={styles.assignmentCheck}><input type="checkbox" name="headTeacher" /> Enseignant principal</label>
+              <label className={styles.assignmentCheck}><input type="checkbox" name="headTeacher" /> Professeur principal</label>
               <button className={styles.assignmentPrimaryButton}>Enregistrer l’affectation</button>
             </form>
           )}
